@@ -1,15 +1,54 @@
+from typing import Any
+
 from transaction import Transaction
+from transaction_validation_error import TransactionValidationError
 
 
 class TransactionManager:
-    def __init__(self):
+    def __init__(self) -> None:
         self.transactions: dict[int, Transaction] = {}
 
     def add_transaction(self, transaction: Transaction) -> None:
         if transaction.id in self.transactions:
-            raise ValueError(f"Transaction with ID {transaction.id} already exists")
+            raise TransactionValidationError(
+                "DUPLICATE_ID", f"Transaction with ID {transaction.id} already exists"
+            )
 
         self.transactions[transaction.id] = transaction
+
+    def add_transactions(self, transactions: list[dict[str, Any]]) -> dict:
+        errors = []
+        created_ids = []
+
+        for raw_data in transactions:
+            try:
+                transaction = Transaction(**raw_data)
+                self.add_transaction(transaction)
+                created_ids.append(transaction.id)
+            except TransactionValidationError as error:
+                errors.append(
+                    {
+                        "transaction_id": raw_data.get("id"),
+                        "code": error.code,
+                        "message": error.message,
+                    }
+                )
+
+        if not errors:
+            status = "success"
+        elif not created_ids:
+            status = "failed"
+        else:
+            status = "partial_success"
+
+        return {
+            "status": status,
+            "total": len(transactions),
+            "successful": len(created_ids),
+            "failed": len(errors),
+            "created_ids": created_ids,
+            "errors": errors,
+        }
 
     def get_transaction(self, transaction_id: int) -> Transaction:
         self._check_transaction_exist(transaction_id)
@@ -25,7 +64,7 @@ class TransactionManager:
         return list(self.transactions.values())
 
     def get_balance(self) -> float:
-        balance = 0
+        balance = 0.0
 
         for transaction in self.transactions.values():
             if transaction.transaction_type == "income":
